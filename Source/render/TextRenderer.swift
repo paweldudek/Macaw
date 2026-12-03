@@ -45,12 +45,12 @@ class TextRenderer: NodeRenderer {
         var hasFill = false
         if var color = text.fill as? Color {
             color = RenderUtils.applyOpacity(color, opacity: opacity)
-            attributes[NSAttributedString.Key.foregroundColor] = getTextColor(color)
+            attributes[NSAttributedString.Key.foregroundColor] = getTextColor(color, mode: coloringMode)
             hasFill = true
         }
         if let stroke = text.stroke {
             if let c = stroke.fill as? Color {
-                attributes[NSAttributedString.Key.strokeColor] = getTextColor(c)
+                attributes[NSAttributedString.Key.strokeColor] = getTextColor(c, mode: coloringMode)
             }
             var width = stroke.width
             if hasFill {
@@ -65,6 +65,10 @@ class TextRenderer: NodeRenderer {
         }
 
         if attributes.count > 1 {
+            if coloringMode == .invertedRGB, attributes[.foregroundColor] == nil {
+                // NSString uses black for an implicit paint, including an unsupported text stroke.
+                attributes[.foregroundColor] = getTextColor(.black, mode: coloringMode)
+            }
             MGraphicsPushContext(context)
             message.draw(in: Self.getBounds(text, font: font), withAttributes: attributes)
             MGraphicsPopContext()
@@ -187,16 +191,11 @@ class TextRenderer: NodeRenderer {
         return -CGFloat(text.align.align(size: textSize.width.doubleValue))
     }
 
-    fileprivate func getTextColor(_ fill: Fill) -> MColor {
-        if let color = fill as? Color {
-
-            #if os(iOS)
-            return MColor(cgColor: color.toCG())
-            #elseif os(OSX)
-            return MColor(cgColor: color.toCG()) ?? .black
-            #endif
-
-        }
-        return MColor.black
+    fileprivate func getTextColor(_ color: Color, mode: ColoringMode) -> MColor {
+        #if os(iOS)
+        return MColor(cgColor: mode.paint(color))
+        #elseif os(OSX)
+        return MColor(cgColor: mode.paint(color)) ?? .black
+        #endif
     }
 }

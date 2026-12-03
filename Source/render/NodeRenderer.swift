@@ -1,4 +1,5 @@
 import Foundation
+import CoreImage
 
 #if os(iOS)
 import UIKit
@@ -7,7 +8,27 @@ import AppKit
 #endif
 
 enum ColoringMode {
-    case rgb, greyscale, alphaOnly
+    case rgb, greyscale, alphaOnly, invertedRGB
+
+    private static let sRGB = CGColorSpace(name: CGColorSpace.sRGB)!
+    private static let imageContext = CIContext(options: [.workingColorSpace: sRGB, .outputColorSpace: sRGB])
+
+    /// Inversion is defined on encoded sRGB components. Alpha and coverage stay separate.
+    func paint(_ color: Color) -> CGColor {
+        let source = color.toCG()
+        guard self == .invertedRGB,
+              let rgb = source.converted(to: Self.sRGB, intent: .defaultIntent, options: nil)?.components else {
+            return source
+        }
+        return CGColor(colorSpace: Self.sRGB, components: [1 - rgb[0], 1 - rgb[1], 1 - rgb[2], rgb[3]])!
+    }
+
+    /// Convert only a bitmap that the renderer already needs for this drawing operation.
+    func image(_ source: CGImage) -> CGImage {
+        guard self == .invertedRGB else { return source }
+        let output = CIImage(cgImage: source).applyingFilter("CIColorInvert")
+        return Self.imageContext.createCGImage(output, from: output.extent) ?? source
+    }
 }
 
 class CachedLayer {
@@ -134,7 +155,7 @@ class NodeRenderer {
 
         // draw masked image
         if let mask = node.mask, let bounds = mask.bounds {
-            context.draw(getMaskedImage(bounds: bounds), in: bounds.toCG())
+            context.draw(coloringMode.image(getMaskedImage(bounds: bounds)), in: bounds.toCG())
             return
         }
 
@@ -158,7 +179,8 @@ class NodeRenderer {
             directRender(in: context, force: force, opacity: newOpacity, coloringMode: effectColoringMode)
         } else {
             // apply other effects to offset shape and draw it
-            applyEffects(otherEffects, context: context, opacity: opacity, coloringMode: effectColoringMode)
+            applyEffects(otherEffects, context: context, opacity: opacity, coloringMode: effectColoringMode,
+                         outputMode: coloringMode)
         }
 
         if otherEffects.contains(where: { effect -> Bool in
@@ -168,7 +190,8 @@ class NodeRenderer {
             if let offset = offset {
                 context.concatenate(CGAffineTransform(translationX: CGFloat(-offset.dx), y: CGFloat(-offset.dy)))
             }
-            directRender(in: context, force: force, opacity: newOpacity)
+            directRender(in: context, force: force, opacity: newOpacity,
+                         coloringMode: coloringMode == .invertedRGB ? .invertedRGB : .rgb)
         }
     }
 
@@ -204,7 +227,8 @@ class NodeRenderer {
         return (offset, otherEffects.reversed())
     }
 
-    fileprivate func applyEffects(_ effects: [Effect], context: CGContext, opacity: Double, coloringMode: ColoringMode = .rgb) {
+    fileprivate func applyEffects(_ effects: [Effect], context: CGContext, opacity: Double,
+                                  coloringMode: ColoringMode, outputMode: ColoringMode) {
         guard let bounds = node.bounds else {
             return
         }
@@ -215,7 +239,8 @@ class NodeRenderer {
             }
         }
 
-        let shapeImage = CIImage(cgImage: renderToImage(bounds: bounds, inset: inset, coloringMode: coloringMode).cgImage!)
+        let shapeImage = CIImage(cgImage: renderToImage(bounds: bounds, inset: inset,
+                                                        coloringMode: coloringMode == .invertedRGB ? .rgb : coloringMode).cgImage!)
 
         var filteredImage = shapeImage
         for effect in effects {
@@ -229,7 +254,7 @@ class NodeRenderer {
 
         let ciContext = CIContext(options: nil)
         let finalImage = ciContext.createCGImage(filteredImage, from: shapeImage.extent)!
-        context.draw(finalImage, in: CGRect(x: bounds.x - inset / 2, y: bounds.y - inset / 2, width: bounds.w + inset, height: bounds.h + inset))
+        context.draw(outputMode.image(finalImage), in: CGRect(x: bounds.x - inset / 2, y: bounds.y - inset / 2, width: bounds.w + inset, height: bounds.h + inset))
     }
 
     fileprivate func applyBlur(_ image: CIImage, blur: GaussianBlur) -> CIImage {

@@ -52,7 +52,7 @@ class ImageRenderer: NodeRenderer {
             context.scaleBy(x: 1.0, y: -1.0)
             context.translateBy(x: 0.0, y: -1.0 * rect.height)
             context.setAlpha(CGFloat(opacity))
-            context.draw(mImage.cgImage!, in: rect)
+            context.draw(coloringMode.image(mImage.cgImage!), in: rect)
         }
     }
 

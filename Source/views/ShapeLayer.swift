@@ -17,6 +17,6 @@ class ShapeLayer: CAShapeLayer {
             return
         }
 
-        renderer?.directRender(in: ctx, force: isForceRenderingEnabled)
+        renderer?.directRender(in: ctx, force: isForceRenderingEnabled, coloringMode: renderer?.view?.coloringMode ?? .rgb)
     }
 }
