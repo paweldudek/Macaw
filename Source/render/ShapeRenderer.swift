@@ -44,8 +44,8 @@ class ShapeRenderer: NodeRenderer {
         }
 
         switch coloringMode {
-        case .rgb:
-            drawPath(fill: shape.fill, stroke: shape.stroke, ctx: context, opacity: opacity, fillRule: fillRule)
+        case .rgb, .invertedRGB:
+            drawPath(fill: shape.fill, stroke: shape.stroke, ctx: context, opacity: opacity, fillRule: fillRule, colors: coloringMode)
         case .greyscale:
             drawPath(fill: shape.fill?.fillUsingGrayscaleNoAlpha(), stroke: shape.stroke?.strokeUsingGrayscaleNoAlpha(), ctx: context, opacity: opacity, fillRule: fillRule)
         case .alphaOnly:
@@ -81,7 +81,7 @@ class ShapeRenderer: NodeRenderer {
         return .none
     }
 
-    fileprivate func drawPath(fill: Fill?, stroke: Stroke?, ctx: CGContext?, opacity: Double, fillRule: FillRule) {
+    fileprivate func drawPath(fill: Fill?, stroke: Stroke?, ctx: CGContext?, opacity: Double, fillRule: FillRule, colors: ColoringMode = .rgb) {
         var shouldStrokePath = false
         if fill is Gradient || stroke?.fill is Gradient {
             shouldStrokePath = true
@@ -89,53 +89,53 @@ class ShapeRenderer: NodeRenderer {
 
         if let fill = fill, let stroke = stroke {
             let path = ctx!.path
-            setFill(fill, ctx: ctx, opacity: opacity)
+            setFill(fill, ctx: ctx, opacity: opacity, colors: colors)
             if stroke.fill is Gradient && !(fill is Gradient) {
                 ctx!.drawPath(using: fillRule == .nonzero ? .fill : .eoFill)
             }
-            drawWithStroke(stroke, ctx: ctx, opacity: opacity, shouldStrokePath: shouldStrokePath, path: path, mode: fillRule == .nonzero ? .fillStroke : .eoFillStroke)
+            drawWithStroke(stroke, ctx: ctx, opacity: opacity, colors: colors, shouldStrokePath: shouldStrokePath, path: path, mode: fillRule == .nonzero ? .fillStroke : .eoFillStroke)
             return
         }
 
         if let fill = fill {
-            setFill(fill, ctx: ctx, opacity: opacity)
+            setFill(fill, ctx: ctx, opacity: opacity, colors: colors)
             ctx!.drawPath(using: fillRule == .nonzero ? .fill : .eoFill)
             return
         }
 
         if let stroke = stroke {
-            drawWithStroke(stroke, ctx: ctx, opacity: opacity, shouldStrokePath: shouldStrokePath, mode: .stroke)
+            drawWithStroke(stroke, ctx: ctx, opacity: opacity, colors: colors, shouldStrokePath: shouldStrokePath, mode: .stroke)
             return
         }
     }
 
-    fileprivate func setFill(_ fill: Fill?, ctx: CGContext?, opacity: Double) {
+    fileprivate func setFill(_ fill: Fill?, ctx: CGContext?, opacity: Double, colors: ColoringMode) {
         guard let fill = fill else {
             return
         }
         if let fillColor = fill as? Color {
             let color = RenderUtils.applyOpacity(fillColor, opacity: opacity)
-            ctx!.setFillColor(color.toCG())
+            ctx!.setFillColor(colors.paint(color))
         } else if let gradient = fill as? Gradient {
-            drawGradient(gradient, ctx: ctx, opacity: opacity)
+            drawGradient(gradient, ctx: ctx, opacity: opacity, colors: colors)
         } else if let pattern = fill as? Pattern {
-            drawPattern(pattern, ctx: ctx, opacity: opacity)
+            drawPattern(pattern, ctx: ctx, opacity: opacity, colors: colors)
         } else {
             print("Unsupported fill: \(fill)")
         }
     }
 
-    fileprivate func drawWithStroke(_ stroke: Stroke, ctx: CGContext?, opacity: Double, shouldStrokePath: Bool = false, path: CGPath? = nil, mode: CGPathDrawingMode) {
+    fileprivate func drawWithStroke(_ stroke: Stroke, ctx: CGContext?, opacity: Double, colors: ColoringMode, shouldStrokePath: Bool = false, path: CGPath? = nil, mode: CGPathDrawingMode) {
         if let path = path, shouldStrokePath {
             ctx!.addPath(path)
         }
         RenderUtils.setStrokeAttributes(stroke, ctx: ctx)
 
         if stroke.fill is Gradient {
-            gradientStroke(stroke, ctx: ctx, opacity: opacity)
+            gradientStroke(stroke, ctx: ctx, opacity: opacity, colors: colors)
             return
         } else if stroke.fill is Color {
-            colorStroke(stroke, ctx: ctx, opacity: opacity)
+            colorStroke(stroke, ctx: ctx, opacity: opacity, colors: colors)
         }
         if shouldStrokePath {
             ctx!.strokePath()
@@ -144,23 +144,23 @@ class ShapeRenderer: NodeRenderer {
         }
     }
 
-    fileprivate func colorStroke(_ stroke: Stroke, ctx: CGContext?, opacity: Double) {
+    fileprivate func colorStroke(_ stroke: Stroke, ctx: CGContext?, opacity: Double, colors: ColoringMode) {
         guard let strokeColor = stroke.fill as? Color else {
             return
         }
         let color = RenderUtils.applyOpacity(strokeColor, opacity: opacity)
-        ctx!.setStrokeColor(color.toCG())
+        ctx!.setStrokeColor(colors.paint(color))
     }
 
-    fileprivate func gradientStroke(_ stroke: Stroke, ctx: CGContext?, opacity: Double) {
+    fileprivate func gradientStroke(_ stroke: Stroke, ctx: CGContext?, opacity: Double, colors: ColoringMode) {
         guard let gradient = stroke.fill as? Gradient else {
             return
         }
         ctx!.replacePathWithStrokedPath()
-        drawGradient(gradient, ctx: ctx, opacity: opacity)
+        drawGradient(gradient, ctx: ctx, opacity: opacity, colors: colors)
     }
 
-    fileprivate func drawPattern(_ pattern: Pattern, ctx: CGContext?, opacity: Double) {
+    fileprivate func drawPattern(_ pattern: Pattern, ctx: CGContext?, opacity: Double, colors: ColoringMode) {
         var patternNode = pattern.content
         if !pattern.userSpace, let node = BoundsUtils.createNodeFromRespectiveCoords(respectiveNode: pattern.content, absoluteLocus: shape.form) {
             patternNode = node
@@ -174,17 +174,17 @@ class ShapeRenderer: NodeRenderer {
         }
         let tileImage = renderer.renderToImage(bounds: patternBounds, inset: 0)
         ctx?.clip()
-        ctx?.draw(tileImage.cgImage!, in: patternBounds.toCG(), byTiling: true)
+        ctx?.draw(colors.image(tileImage.cgImage!), in: patternBounds.toCG(), byTiling: true)
     }
 
-    fileprivate func drawGradient(_ gradient: Gradient, ctx: CGContext?, opacity: Double) {
+    fileprivate func drawGradient(_ gradient: Gradient, ctx: CGContext?, opacity: Double, colors: ColoringMode) {
         ctx!.saveGState()
-        var colors: [CGColor] = []
+        var stopColors: [CGColor] = []
         var stops: [CGFloat] = []
         for stop in gradient.stops {
             stops.append(CGFloat(stop.offset))
             let color = RenderUtils.applyOpacity(stop.color, opacity: opacity)
-            colors.append(color.toCG())
+            stopColors.append(colors.paint(color))
         }
 
         if let gradient = gradient as? LinearGradient {
@@ -196,7 +196,7 @@ class ShapeRenderer: NodeRenderer {
                 end = CGPoint(x: end.x * bounds.width + bounds.minX, y: end.y * bounds.height + bounds.minY)
             }
             ctx!.clip()
-            let cgGradient = CGGradient(colorsSpace: CGColorSpaceCreateDeviceRGB(), colors: colors as CFArray, locations: stops)
+            let cgGradient = CGGradient(colorsSpace: CGColorSpaceCreateDeviceRGB(), colors: stopColors as CFArray, locations: stops)
             ctx!.drawLinearGradient(cgGradient!, start: start, end: end, options: [.drawsAfterEndLocation, .drawsBeforeStartLocation])
         } else if let gradient = gradient as? RadialGradient {
             var innerCenter = CGPoint(x: CGFloat(gradient.fx), y: CGFloat(gradient.fy))
@@ -219,7 +219,7 @@ class ShapeRenderer: NodeRenderer {
 
             }
             ctx!.clip()
-            let cgGradient = CGGradient(colorsSpace: CGColorSpaceCreateDeviceRGB(), colors: colors as CFArray, locations: stops)
+            let cgGradient = CGGradient(colorsSpace: CGColorSpaceCreateDeviceRGB(), colors: stopColors as CFArray, locations: stops)
             ctx!.drawRadialGradient(cgGradient!, startCenter: innerCenter, startRadius: 0, endCenter: outerCenter, endRadius: radius, options: [.drawsAfterEndLocation, .drawsBeforeStartLocation])
         }
         ctx!.restoreGState()

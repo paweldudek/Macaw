@@ -15,6 +15,16 @@ open class MacawView: MView, MGestureRecognizerDelegate {
 
     internal var drawingView = DrawingView()
 
+    /// Complements sRGB paints and images in static drawings and PDF output, preserving opacity.
+    /// Text uses native font drawing, including the original palette of intrinsically colored glyphs.
+    public var invertsColors: Bool {
+        get { drawingView.coloringMode == .invertedRGB }
+        set {
+            drawingView.coloringMode = newValue ? .invertedRGB : .rgb
+            drawingView.setNeedsDisplay()
+        }
+    }
+
     public lazy var zoom = MacawZoom(view: self)
 
     open var node: Node {
@@ -206,6 +216,8 @@ open class MacawView: MView, MGestureRecognizerDelegate {
 
 internal class DrawingView: MView {
 
+    var coloringMode: ColoringMode = .rgb
+
     /// Scene root node
     open var node: Node = Group() {
         didSet {
@@ -335,7 +347,7 @@ internal class DrawingView: MView {
         ctx.concatenate(self.place.toCG())
 
         renderer.calculateZPositionRecursively()
-        renderer.render(in: ctx, force: false, opacity: node.opacity)
+        renderer.render(in: ctx, force: false, opacity: node.opacity, coloringMode: coloringMode)
     }
 
     final func findNodeAt(location: CGPoint) -> Node? {

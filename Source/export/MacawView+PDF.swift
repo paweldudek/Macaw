@@ -28,7 +28,7 @@ public extension MacawView {
         )
 
         drawingView.context.cgContext = ctx
-        drawingView.renderer?.render(in: ctx, force: false, opacity: node.opacity)
+        drawingView.renderer?.render(in: ctx, force: false, opacity: node.opacity, coloringMode: drawingView.coloringMode)
 
         ctx.endPDFPage()
     }
