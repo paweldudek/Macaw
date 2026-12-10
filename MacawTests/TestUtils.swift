@@ -10,6 +10,13 @@ import Foundation
 #endif
 
 class TestUtils {
+    static var resources: Bundle {
+        #if SWIFT_PACKAGE
+        return .module
+        #else
+        return Bundle(for: TestUtils.self)
+        #endif
+    }
 
 	class func compareWithReferenceObject(_ fileName: String, referenceObject: AnyObject) -> Bool {
         // TODO: this needs to be replaced with SVG tests

@@ -7,7 +7,7 @@ import AppKit
 #endif
 
 enum ColoringMode {
-    case rgb, greyscale, alphaOnly
+    case rgb, alphaOnly
 }
 
 class CachedLayer {
@@ -134,7 +134,9 @@ class NodeRenderer {
 
         // draw masked image
         if let mask = node.mask, let bounds = mask.bounds {
-            context.draw(getMaskedImage(bounds: bounds), in: bounds.toCG())
+            if let image = getMaskedImage(mask, bounds: bounds, opacity: newOpacity) {
+                context.draw(image, in: bounds.toCG())
+            }
             return
         }
 
@@ -344,34 +346,50 @@ class NodeRenderer {
         context.clip(using: path.mUsesEvenOddFillRule ? .evenOdd : .winding)
     }
 
-    private func getMaskedImage(bounds: Rect) -> CGImage {
-        let mask = node.mask!
-        let image = renderToImage(bounds: bounds)
-        let nodeRenderer = RenderUtils.createNodeRenderer(mask, view: .none)
-        let maskImage = nodeRenderer.renderToImage(bounds: bounds, coloringMode: .greyscale)
-        return apply(maskImage: maskImage, to: image)
+    private func getMaskedImage(_ mask: Node, bounds: Rect, opacity: Double) -> CGImage? {
+        let renderer = RenderUtils.createNodeRenderer(mask, view: nil)
+        defer { renderer.dispose() }
+        guard let colors = renderer.renderToImage(bounds: bounds).cgImage,
+              let coverage = Self.luminanceMask(from: colors, linearRGB: mask.usesLinearRGBForMask,
+                                                opacity: opacity * mask.opacity),
+              let image = renderToImage(bounds: bounds).cgImage else { return nil }
+        return image.masking(coverage)
     }
 
-    func apply(maskImage: MImage, to image: MImage) -> CGImage {
-        let imageReference = image.cgImage!
-        let maskReference = maskImage.cgImage!
+    private static func luminanceMask(from image: CGImage, linearRGB: Bool, opacity: Double) -> CGImage? {
+        let w = image.width, h = image.height
+        guard let space = linearRGB ? linearMaskColorSpace : CGColorSpace(name: CGColorSpace.sRGB),
+              let rgb = CGContext(data: nil, width: w, height: h, bitsPerComponent: 8, bytesPerRow: w * 4,
+                                  space: space,
+                                  bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue | CGBitmapInfo.byteOrder32Big.rawValue),
+              let gray = CGContext(data: nil, width: w, height: h, bitsPerComponent: 8, bytesPerRow: w,
+                                   space: CGColorSpaceCreateDeviceGray(), bitmapInfo: CGImageAlphaInfo.none.rawValue),
+              let src = rgb.data?.assumingMemoryBound(to: UInt8.self),
+              let dst = gray.data?.assumingMemoryBound(to: UInt8.self) else { return nil }
 
-        let decode = [CGFloat(1), CGFloat(0),
-                      CGFloat(0), CGFloat(1),
-                      CGFloat(0), CGFloat(1),
-                      CGFloat(0), CGFloat(1)]
-
-        let invertedMask = CGImage(maskWidth: maskReference.width,
-                                   height: maskReference.height,
-                                   bitsPerComponent: maskReference.bitsPerComponent,
-                                   bitsPerPixel: maskReference.bitsPerPixel,
-                                   bytesPerRow: maskReference.bytesPerRow,
-                                   provider: maskReference.dataProvider!,
-                                   decode: decode,
-                                   shouldInterpolate: maskReference.shouldInterpolate)!
-
-        return imageReference.masking(invertedMask)!
+        rgb.setBlendMode(.copy)
+        rgb.draw(image, in: CGRect(x: 0, y: 0, width: w, height: h))
+        // SVG luminance times alpha is the weighted sum of the premultiplied RGB channels.
+        // The two subtrees were drawn at unit root opacity. Apply their combined
+        // opacity once, after compositing their children.
+        let scale = min(1, max(0, opacity)) / 10000
+        for i in 0..<(w * h) {
+            let p = src + i * 4
+            let luminance = 2125 * Int(p[0]) + 7154 * Int(p[1]) + 721 * Int(p[2])
+            dst[i] = UInt8((Double(luminance) * scale).rounded())
+        }
+        return gray.makeImage()
     }
+
+    private static let linearMaskColorSpace: CGColorSpace? = {
+        if #available(iOS 10, macOS 10.12, *) { return CGColorSpace(name: CGColorSpace.linearSRGB) }
+        // iOS 9 has no named linear sRGB space. Use the same D65 white point and RGB
+        // primaries with a linear transfer curve (nil gamma).
+        return CGColorSpace(calibratedRGBWhitePoint: [0.95047, 1, 1.08883], blackPoint: nil, gamma: nil,
+                            matrix: [0.4124564, 0.2126729, 0.0193339,
+                                     0.3575761, 0.7151522, 0.1191920,
+                                     0.1804375, 0.0721750, 0.9503041])
+    }()
 
     private func addObservers() {
         if !active {

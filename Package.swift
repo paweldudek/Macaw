@@ -1,4 +1,4 @@
-// swift-tools-version:5.1
+// swift-tools-version:5.3
 
 import PackageDescription
 
@@ -24,12 +24,22 @@ let package = Package(
         .target(
             name: "Macaw",
             dependencies: ["SWXMLHash"],
-            path: "Source"
+            path: "Source",
+            exclude: ["Info.plist"]
         ),
         .testTarget(
             name: "MacawTests",
             dependencies: ["Macaw"],
-            path: "MacawTests"
+            path: "MacawTests",
+            exclude: ["Info.plist", "w3c-test-suite.md", "SVG-rendering.md"],
+            resources: [
+                .process("svg"),
+                .process("w3cSVGTests"),
+                .process("png"),
+                .copy("Bounds/logo_base64.txt"),
+                .copy("MacawTests.bundle"),
+                .process("Bounds/logo.png")
+            ]
         )
     ],
     swiftLanguageVersions: [.v5]

@@ -394,23 +394,17 @@ extension Path: Serializable {
     }
 }
 
-#if os(iOS)
-extension Polygon: Serializable {
-    
-    func toDictionary() -> [String:Any] {
-        return ["type": "Polygon", "points": points]
-    }
-}
+#if SWIFT_PACKAGE || os(iOS)
+private typealias ScenePolygon = Macaw.Polygon
+#else
+private typealias ScenePolygon = MacawOSX.Polygon
 #endif
 
-#if os(OSX) && !SWIFT_PACKAGE
-extension MacawOSX.Polygon: Serializable {
-    
-    func toDictionary() -> [String:Any] {
+extension ScenePolygon: Serializable {
+    func toDictionary() -> [String: Any] {
         return ["type": "Polygon", "points": points]
     }
 }
-#endif
 
 extension Polyline: Serializable {
     
@@ -522,6 +516,7 @@ extension Transform {
     
     func toString() -> String {
         let formatter = NumberFormatter()
+        formatter.locale = Locale(identifier: "en_US_POSIX")
         formatter.minimumFractionDigits = 0
         formatter.maximumFractionDigits = 6
         

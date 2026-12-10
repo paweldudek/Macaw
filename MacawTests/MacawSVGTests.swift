@@ -10,33 +10,137 @@ import XCTest
 
 class MacawSVGTests: XCTestCase {
     
-    /*
-     When test are running, if shouldSaveFaildedTestImage set to true, result images will be saved into MacawTestOutputData folder in documents.
-     
-     Also, there is no way to detect that multiple test will runs.
-     In this case, when all MacawSVGTests will be performed, set multipleTestsWillRun to true, then all test images will be saved to the folder.
-     
-     Then, if you want to investigate one particular test result, set multipleTestsWillRun to false and test folder will be deleted before new test will run.
-     */
-    
     private let testFolderName = "MacawTestOutputData"
-    private let shouldComparePNGImages = true
-    private let multipleTestsWillRun = false
-    private let shouldSaveFailedTestImage = false
-    
-    override func setUp() {
-        // Put setup code here. This method is called before the invocation of each test method in the class.
-        super.setUp()
-        
-        if shouldSaveFailedTestImage {
-            setupTestFolderDirectory()
+
+    func testFractionalTransformMatchesFixtureAndRoundTrips() {
+        let transform = Transform(m11: 2.5, m22: 0.125, dx: -1.75)
+        let fixture = "2.5, 0, 0, 0.125, -1.75, 0"
+        XCTAssertEqual(transform.toString(), fixture)
+        XCTAssertEqual(Transform(string: transform.toString()).dx, transform.dx)
+    }
+
+    #if os(macOS)
+    func testSnapshotMatchesIdenticalPixelsInGrayscaleAndRGB() throws {
+        func image(space: CGColorSpace, channels: Int, bytes: [UInt8]) throws -> NSImage {
+            let provider = try XCTUnwrap(CGDataProvider(data: Data(bytes) as CFData))
+            let image = try XCTUnwrap(CGImage(width: 3, height: 1, bitsPerComponent: 8, bitsPerPixel: channels * 8,
+                                             bytesPerRow: 3 * channels, space: space,
+                                             bitmapInfo: CGBitmapInfo(rawValue: CGImageAlphaInfo.premultipliedLast.rawValue),
+                                             provider: provider, decode: nil, shouldInterpolate: false, intent: .defaultIntent))
+            return NSImage(cgImage: image, size: .zero)
+        }
+        // Opaque white, half-opaque black, then transparent black in both buffers.
+        let gray = try image(space: CGColorSpaceCreateDeviceGray(), channels: 2, bytes: [255, 255, 0, 128, 0, 0])
+        let rgb = try image(space: CGColorSpace(name: CGColorSpace.sRGB)!, channels: 4,
+                            bytes: [255, 255, 255, 255, 0, 0, 0, 128, 0, 0, 0, 0])
+        XCTAssertEqual(try SnapshotBitmap(gray), try SnapshotBitmap(rgb))
+    }
+
+    func testMaskCoverageUsesBothColorAndOpacity() throws {
+        let svg = """
+        <svg width="60" height="10" xmlns="http://www.w3.org/2000/svg">
+          <defs><mask id="m" maskUnits="userSpaceOnUse">
+            <rect width="10" height="10" fill="white"/>
+            <rect x="10" width="10" height="10" fill="black"/>
+            <rect x="20" width="10" height="10" fill="red"/>
+            <rect x="30" width="10" height="10" fill="blue"/>
+            <rect x="40" width="10" height="10" fill="white" fill-opacity="0.5"/>
+          </mask></defs>
+          <rect width="60" height="10" fill="darkblue" mask="url(#m)"/>
+        </svg>
+        """
+        let node = try SVGParser.parse(text: svg)
+        let actual = try SnapshotBitmap(node.toNativeImage(size: Size(w: 60, h: 10)))
+        for (index, expected) in [255, 0, 54, 18, 128, 0].enumerated() {
+            let alpha = actual.rgba[(5 * actual.width + index * 10 + 5) * 4 + 3]
+            XCTAssertEqual(Double(alpha), Double(expected), accuracy: 1, "mask band \(index)")
         }
     }
-    
-    override func tearDown() {
-        // Put teardown code here. This method is called after the invocation of each test method in the class.
-        super.tearDown()
+
+    func testMaskLuminanceUsesItsColorInterpolation() throws {
+        for (space, expected) in [("sRGB", 128), ("linearRGB", 55)] {
+            let svg = """
+            <svg width="8" height="8" xmlns="http://www.w3.org/2000/svg">
+              <defs color-interpolation="\(space)"><mask id="m">
+                <rect width="8" height="8" fill="#808080"/>
+              </mask></defs>
+              <rect width="8" height="8" fill="red" mask="url(#m)"/>
+            </svg>
+            """
+            let source = try SVGParser.parse(text: svg)
+            let saved = SVGSerializer.serialize(node: source, width: 8, height: 8)
+            for node in [source, try SVGParser.parse(text: saved)] {
+                let image = node.toNativeImage(size: Size(w: 8, h: 8))
+                let alpha = try SnapshotBitmap(image).rgba[(4 * 8 + 4) * 4 + 3]
+                XCTAssertEqual(Double(alpha), Double(expected), accuracy: 1, space)
+            }
+        }
     }
+
+    func testMaskOpacityIsIndependentOfChildCountAndMultipliesTargetOpacity() throws {
+        for (extra, targetOpacity, parentOpacity, expected) in [
+            ("", 1.0, 1.0, 128), ("<rect x='6' width='1' height='1'/>", 1.0, 1.0, 128),
+            ("", 0.5, 1.0, 64), ("", 1.0, 0.5, 64)
+        ] {
+            let svg = """
+            <svg width="8" height="8" xmlns="http://www.w3.org/2000/svg">
+              <defs><mask id="m"><rect width="8" height="8" fill="white" opacity="0.5"/>\(extra)</mask></defs>
+              <rect id="target" width="8" height="8" fill="red" mask="url(#m)"/>
+            </svg>
+            """
+            let node = try SVGParser.parse(text: svg)
+            let target = try XCTUnwrap(node.nodeBy(tag: "target"))
+            target.opacity = targetOpacity
+            let parent = Group(contents: [target], opacity: parentOpacity)
+            let image = parent.toNativeImage(size: Size(w: 8, h: 8))
+            let alpha = try SnapshotBitmap(image).rgba[(4 * 8 + 4) * 4 + 3]
+            XCTAssertEqual(Double(alpha), Double(expected), accuracy: 1,
+                           "target \(targetOpacity), parent \(parentOpacity), extra child \(extra)")
+        }
+    }
+
+    func testMaskedRootOpacityIsAppliedOnce() throws {
+        let target = Shape(form: Rect(x: 0, y: 0, w: 8, h: 8), fill: Color.red)
+        target.mask = Shape(form: Rect(x: 0, y: 0, w: 8, h: 8), fill: Color.white)
+        target.opacity = 0.5
+        let image = target.toNativeImage(size: Size(w: 8, h: 8))
+        let alpha = try SnapshotBitmap(image).rgba[(4 * 8 + 4) * 4 + 3]
+        XCTAssertEqual(Double(alpha), 128, accuracy: 1)
+    }
+
+    func testHiddenDefinitionsStillSupplyVisibleMasks() throws {
+        for (definition, child, expected) in [("none", "", 255), ("inline", "display='none'", 0)] {
+            let svg = """
+            <svg width="8" height="8" xmlns="http://www.w3.org/2000/svg">
+              <defs display="\(definition)"><mask id="m"><rect width="8" height="8" fill="white" \(child)/></mask></defs>
+              <rect width="8" height="8" fill="red" mask="url(#m)"/>
+            </svg>
+            """
+            let image = try SVGParser.parse(text: svg).toNativeImage(size: Size(w: 8, h: 8))
+            let alpha = try SnapshotBitmap(image).rgba[(4 * 8 + 4) * 4 + 3]
+            XCTAssertEqual(Int(alpha), expected, svg)
+        }
+    }
+
+    func testSnapshotDetectsColorOpacityAndDimensionChanges() throws {
+        func sample(_ color: CGColor, width: Int = 1, height: Int = 2) throws -> SnapshotBitmap {
+            let context = try XCTUnwrap(CGContext(data: nil, width: width, height: height, bitsPerComponent: 8,
+                                                  bytesPerRow: width * 4, space: CGColorSpace(name: CGColorSpace.sRGB)!,
+                                                  bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue))
+            context.setFillColor(color)
+            context.fill(CGRect(x: 0, y: 0, width: width, height: height))
+            let image = try XCTUnwrap(context.makeImage())
+            return try SnapshotBitmap(NSImage(cgImage: image, size: .zero))
+        }
+        let red = CGColor(srgbRed: 1, green: 0, blue: 0, alpha: 1)
+        let blue = CGColor(srgbRed: 0, green: 0, blue: 1, alpha: 1)
+        let translucent = CGColor(srgbRed: 1, green: 0, blue: 0, alpha: 0.5)
+        let reference = try sample(red)
+        XCTAssertNotEqual(reference, try sample(blue))
+        XCTAssertNotEqual(reference, try sample(translucent))
+        XCTAssertNotEqual(reference, try sample(red, width: 2, height: 1))
+    }
+    #endif
 
     func compareResults(nodeContent: String?, referenceContent: String?) {
         guard let nodeContent = nodeContent else {
@@ -54,7 +158,7 @@ class MacawSVGTests: XCTestCase {
     }
 
     func validate(node: Node, referenceFile: String) {
-        let bundle = Bundle(for: type(of: TestUtils()))
+        let bundle = TestUtils.resources
         
         do {
             if let path = bundle.path(forResource: referenceFile, ofType: "reference") {
@@ -70,7 +174,7 @@ class MacawSVGTests: XCTestCase {
     }
     
     func validate(_ testResource: String) {
-        let bundle = Bundle(for: type(of: TestUtils()))
+        let bundle = TestUtils.resources
         do {
             let node = try SVGParser.parse(resource: testResource, fromBundle: bundle)
             validate(node: node, referenceFile: testResource)
@@ -91,7 +195,7 @@ class MacawSVGTests: XCTestCase {
     }
 
     func createReference(node: Node, name: String) {
-        let bundle = Bundle(for: type(of: TestUtils()))
+        let bundle = TestUtils.resources
         do {
             let result = SVGSerializer.serialize(node: node)
             let path = bundle.bundlePath + "/" + name + ".reference"
@@ -136,11 +240,11 @@ class MacawSVGTests: XCTestCase {
         let g3 = Group(contents:[Ellipse(cx: 20, cy: 20, rx: 20, ry:20).arc(shift: 3.14159250259399, extent: 2.67794513702393).stroke(fill: Color.green)], place: Transform(dx:110, dy: 140) )
         let group = Group(contents:[g1, g2, g3])
 
-        validate(node: group, referenceFile: "arcsGroup")
+        validate(node: group, referenceFile: "arcsgroup")
     }
     
     func testSVGImage() {
-        let bundle = Bundle(for: type(of: TestUtils()))
+        let bundle = TestUtils.resources
         if let path = bundle.path(forResource: "small-logo", ofType: "png") {
             if let mImage = MImage(contentsOfFile: path), let base64Content = MImagePNGRepresentation(mImage)?.base64EncodedString() {
                 let imageSize = mImage.size
@@ -206,7 +310,7 @@ class MacawSVGTests: XCTestCase {
     }
     
     func validateJSON(node: Node, referenceFile: String) {
-        let bundle = Bundle(for: type(of: TestUtils()))
+        let bundle = TestUtils.resources
         do {
             if let path = bundle.path(forResource: referenceFile, ofType: "reference") {
 
@@ -214,14 +318,8 @@ class MacawSVGTests: XCTestCase {
                 let nodeContent = String(data: getJSONData(node: node), encoding: String.Encoding.utf8)
                 compareResults(nodeContent: nodeContent, referenceContent: referenceContent)
                 
-                let nativeImage = getImage(from: referenceFile)
-            
-                //To save new PNG image for test, uncomment this
-                //saveImage(image: nativeImage, fileName: referenceFile)
-                #if os(OSX)
-                if shouldComparePNGImages {
-                    validateImage(nodeImage: nativeImage, referenceFile: referenceFile)
-                }
+                #if os(macOS)
+                try validateImage(node: node, referenceFile: referenceFile)
                 #endif
             } else {
                 XCTFail("No file \(referenceFile)")
@@ -232,7 +330,7 @@ class MacawSVGTests: XCTestCase {
     }
     
     func validateJSON(_ testResource: String) {
-        let bundle = Bundle(for: type(of: TestUtils()))
+        let bundle = TestUtils.resources
         do {
             let node = try SVGParser.parse(resource: testResource, fromBundle: bundle)
             validateJSON(node: node, referenceFile: testResource)
@@ -241,56 +339,34 @@ class MacawSVGTests: XCTestCase {
         }
     }
     
-    func validateImage(nodeImage: MImage, referenceFile: String) {
-        let bundle = Bundle(for: type(of: TestUtils()))
-        
-        guard let fullpath = bundle.path(forResource: referenceFile, ofType: "png"), let referenceImage = MImage(contentsOfFile: fullpath) else {
-            XCTFail("No reference image \(referenceFile)")
-            return
-        }
-        
-        #if os(OSX)
-        guard let referenceContentData = referenceImage.tiffRepresentation else {
-            XCTFail("Failed to get Data from png \(referenceFile).png")
-            return
-        }
-        
-        guard let nodeContentData = nodeImage.tiffRepresentation else {
-            XCTFail("Failed to get Data from reference image \(referenceFile)")
-            return
-        }
-        #endif
-        
-        #if os(iOS)
-        guard let referenceContentData = referenceImage.pngData() else {
-            XCTFail("Failed to get Data from png \(referenceFile).png")
-            return
-        }
-        
-        guard  let nodeContentData = nodeImage.pngData() else {
-            XCTFail("Failed to get Data from reference image \(referenceFile)")
-            return
-        }
-        #endif
-        
-        if referenceContentData != nodeContentData {
-            
-            var failInfo = "referenceImageData is not equal to nodeImageData"
-            
-            if shouldSaveFailedTestImage {
-                let _ = saveImage(image: referenceImage, fileName: referenceFile + "_reference")
-                let _ = saveImage(image: nodeImage, fileName: referenceFile + "_incorrect")
-                
-                failInfo.append("\n Images are saved in \(testFolderName) folder in Documents directory")
+    #if os(macOS)
+    private func validateImage(node: Node, referenceFile: String) throws {
+        let bundle = TestUtils.resources
+        let url = try XCTUnwrap(bundle.url(forResource: referenceFile, withExtension: "png"))
+        let referenceImage = try XCTUnwrap(NSImage(contentsOf: url))
+        let expected = try SnapshotBitmap(referenceImage)
+        // The reference supplies the viewport for percentage-sized SVGs. Content bounds
+        // can extend beyond it and depend on the display scale used to measure a stroke.
+        let nodeImage = node.toNativeImage(size: Size(w: Double(expected.width), h: Double(expected.height)))
+        let actual = try SnapshotBitmap(nodeImage)
+        guard actual != expected else { return }
+
+        XCTContext.runActivity(named: referenceFile) { activity in
+            for (name, image) in [("Expected", referenceImage), ("Actual", nodeImage),
+                                  ("Changed pixels", expected.difference(from: actual))] {
+                let attachment = XCTAttachment(image: image)
+                attachment.name = name
+                attachment.lifetime = .keepAlways
+                activity.add(attachment)
             }
-            
-            XCTFail(failInfo)
         }
+        XCTFail("\(referenceFile) differs. Expected \(expected.width)×\(expected.height), rendered \(actual.width)×\(actual.height). See the attached images.")
     }
+    #endif
 
     func createJSON(_ testResourcePath: String) {
         do {
-            let bundle = Bundle(for: type(of: TestUtils()))
+            let bundle = TestUtils.resources
             let node = try SVGParser.parse(resource: testResourcePath, fromBundle: bundle)
             let fileName = testResourcePath + ".reference"
             let jsonData = getJSONData(node: node)
@@ -827,63 +903,4 @@ class MacawSVGTests: XCTestCase {
     func testMaskingMask02() {
         validateJSON("masking-mask-02-f-manual")
     }
-    
-    func getImage(from svgName: String) -> MImage {
-        let bundle = Bundle(for: type(of: TestUtils()))
-        do {
-            let node = try SVGParser.parse(resource: svgName, fromBundle: bundle)
-            
-            var frame = node.bounds
-            if frame == nil, let group = node as? Group {
-                frame = Group(contents: group.contents).bounds
-            }
-            
-            let image = node.toNativeImage(size: frame?.size() ?? Size.init(w: 100, h: 100))
-            return image
-        } catch {
-            XCTFail(error.localizedDescription)
-        }
-        
-        XCTFail()
-        return MImage()
-    }
-    
-    func saveImage(image: MImage, fileName: String) {
-        #if os(OSX)
-        guard let data = image.tiffRepresentation else {
-            return
-        }
-        #endif
-        
-        #if os(iOS)
-        guard let data = image.pngData() else {
-            return
-        }
-        #endif
-        
-        let _ = writeToFile(data: data, fileName: "\(fileName).png")
-    }
-    
-    fileprivate func setupTestFolderDirectory() {
-        guard let myDocuments = FileManager.default.urls(for: .documentDirectory, in: .userDomainMask).first else {
-            return
-        }
-        
-        let testDirectoryPath = myDocuments.appendingPathComponent("\(testFolderName)")
-        
-        do {
-            if !multipleTestsWillRun {
-                try FileManager.default.removeItem(at: testDirectoryPath)
-            }
-            
-            var isDirectory: ObjCBool = ObjCBool(true)
-            if !FileManager.default.fileExists(atPath: testDirectoryPath.absoluteString, isDirectory: &isDirectory) {
-                try FileManager.default.createDirectory(at: testDirectoryPath, withIntermediateDirectories: true, attributes: .none)
-            }
-        } catch {
-            XCTFail(error.localizedDescription)
-            return
-        }
-    }
-
 }

@@ -526,7 +526,7 @@
 		5B1AE2DD20B6A669007EECCB /* coords-transformattr-05-f-manual.reference in Resources */ = {isa = PBXBuildFile; fileRef = 5B1AE22F20B6A669007EECCB /* coords-transformattr-05-f-manual.reference */; };
 		5B1AE2DE20B6A669007EECCB /* painting-control-03-f-manual.svg in Resources */ = {isa = PBXBuildFile; fileRef = 5B1AE23020B6A669007EECCB /* painting-control-03-f-manual.svg */; };
 		5B1AE2DF20B6A669007EECCB /* coords-trans-07-t-manual.reference in Resources */ = {isa = PBXBuildFile; fileRef = 5B1AE23120B6A669007EECCB /* coords-trans-07-t-manual.reference */; };
-		5B270B5B214BBC14001AD741 /* arcsGroup.reference in Resources */ = {isa = PBXBuildFile; fileRef = 5B270B5A214BBC14001AD741 /* arcsGroup.reference */; };
+		5B270B5B214BBC14001AD741 /* arcsgroup.reference in Resources */ = {isa = PBXBuildFile; fileRef = 5B270B5A214BBC14001AD741 /* arcsgroup.reference */; };
 		5B270B5D214BBC27001AD741 /* clearColor.reference in Resources */ = {isa = PBXBuildFile; fileRef = 5B270B5C214BBC27001AD741 /* clearColor.reference */; };
 		5B37139720BE95D7004BB6EE /* pservers-grad-07-b-manual.reference in Resources */ = {isa = PBXBuildFile; fileRef = 5B37139120BE95D6004BB6EE /* pservers-grad-07-b-manual.reference */; };
 		5B37139820BE95D7004BB6EE /* pservers-grad-01-b-manual.svg in Resources */ = {isa = PBXBuildFile; fileRef = 5B37139220BE95D6004BB6EE /* pservers-grad-01-b-manual.svg */; };
@@ -684,6 +684,7 @@
 		C46E83551F94B20E00208037 /* transform.svg in Resources */ = {isa = PBXBuildFile; fileRef = C46E83541F94B20E00208037 /* transform.svg */; };
 		C4820B181F458D0E008CE0FF /* SVGSerializer.swift in Sources */ = {isa = PBXBuildFile; fileRef = C4820B171F458D0E008CE0FF /* SVGSerializer.swift */; };
 		C4820B1A1F458D64008CE0FF /* MacawSVGTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = C4820B191F458D64008CE0FF /* MacawSVGTests.swift */; };
+		AE21AAB3B3394BA4B2D097AD /* SnapshotBitmap.swift in Sources */ = {isa = PBXBuildFile; fileRef = AE21AAB2B3394BA4B2D097AD /* SnapshotBitmap.swift */; };
 /* End PBXBuildFile section */
 
 /* Begin PBXContainerItemProxy section */
@@ -1140,7 +1141,7 @@
 		5B1AE22F20B6A669007EECCB /* coords-transformattr-05-f-manual.reference */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = text; path = "coords-transformattr-05-f-manual.reference"; sourceTree = "<group>"; };
 		5B1AE23020B6A669007EECCB /* painting-control-03-f-manual.svg */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = text; path = "painting-control-03-f-manual.svg"; sourceTree = "<group>"; };
 		5B1AE23120B6A669007EECCB /* coords-trans-07-t-manual.reference */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = text; path = "coords-trans-07-t-manual.reference"; sourceTree = "<group>"; };
-		5B270B5A214BBC14001AD741 /* arcsGroup.reference */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = text; path = arcsGroup.reference; sourceTree = "<group>"; };
+		5B270B5A214BBC14001AD741 /* arcsgroup.reference */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = text; path = arcsgroup.reference; sourceTree = "<group>"; };
 		5B270B5C214BBC27001AD741 /* clearColor.reference */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = text; path = clearColor.reference; sourceTree = "<group>"; };
 		5B37139120BE95D6004BB6EE /* pservers-grad-07-b-manual.reference */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = text; path = "pservers-grad-07-b-manual.reference"; sourceTree = "<group>"; };
 		5B37139220BE95D6004BB6EE /* pservers-grad-01-b-manual.svg */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = text; path = "pservers-grad-01-b-manual.svg"; sourceTree = "<group>"; };
@@ -1263,6 +1264,7 @@
 		C46E83541F94B20E00208037 /* transform.svg */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = text; path = transform.svg; sourceTree = "<group>"; };
 		C4820B171F458D0E008CE0FF /* SVGSerializer.swift */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.swift; path = SVGSerializer.swift; sourceTree = "<group>"; };
 		C4820B191F458D64008CE0FF /* MacawSVGTests.swift */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.swift; path = MacawSVGTests.swift; sourceTree = "<group>"; };
+		AE21AAB2B3394BA4B2D097AD /* SnapshotBitmap.swift */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.swift; path = SnapshotBitmap.swift; sourceTree = "<group>"; };
 /* End PBXFileReference section */
 
 /* Begin PBXFrameworksBuildPhase section */
@@ -1473,7 +1475,7 @@
 		57CAB1241D7832E000FD8E47 /* svg */ = {
 			isa = PBXGroup;
 			children = (
-				5B270B5A214BBC14001AD741 /* arcsGroup.reference */,
+				5B270B5A214BBC14001AD741 /* arcsgroup.reference */,
 				5BAE2028208E1637006BF277 /* circle.reference */,
 				57CAB1251D7832E000FD8E47 /* circle.svg */,
 				5B270B5C214BBC27001AD741 /* clearColor.reference */,
@@ -1802,6 +1804,7 @@
 				5B1AE18320B6A669007EECCB /* w3cSVGTests */,
 				57FCD27B1D76EA4600CC0FB6 /* MacawTests.swift */,
 				C4820B191F458D64008CE0FF /* MacawSVGTests.swift */,
+				AE21AAB2B3394BA4B2D097AD /* SnapshotBitmap.swift */,
 				6A616BFB212964E8006A07FA /* SVGParserTest.swift */,
 				5BAE2057208F24DE006BF277 /* SceneSerialization.swift */,
 				57CAB1221D782DFC00FD8E47 /* TestUtils.swift */,
@@ -2310,7 +2313,7 @@
 				4295955E22A0F7CE00869079 /* painting-fill-04-t-manual.png in Resources */,
 				5B1AE25820B6A669007EECCB /* paths-data-08-t-manual.reference in Resources */,
 				429595A422A0F7CE00869079 /* painting-stroke-09-t-manual.png in Resources */,
-				5B270B5B214BBC14001AD741 /* arcsGroup.reference in Resources */,
+				5B270B5B214BBC14001AD741 /* arcsgroup.reference in Resources */,
 				5B37139720BE95D7004BB6EE /* pservers-grad-07-b-manual.reference in Resources */,
 				4295954B22A0F7CE00869079 /* coords-transformattr-04-f-manual.png in Resources */,
 				5B1AE24A20B6A669007EECCB /* struct-frag-02-t-manual.reference in Resources */,
@@ -2977,6 +2980,7 @@
 				5713C4F71E5C34C700BBA4D9 /* SequenceAnimationTests.swift in Sources */,
 				57B7A4E31EE70DC3009D78D7 /* ImageBoundsTests.swift in Sources */,
 				C4820B1A1F458D64008CE0FF /* MacawSVGTests.swift in Sources */,
+				AE21AAB3B3394BA4B2D097AD /* SnapshotBitmap.swift in Sources */,
 				5713C4F91E5C3FEE00BBA4D9 /* DelayedAnimationTests.swift in Sources */,
 				5713C4F31E5AD46800BBA4D9 /* ControlStatesTests.swift in Sources */,
 				57FCD27C1D76EA4600CC0FB6 /* MacawTests.swift in Sources */,

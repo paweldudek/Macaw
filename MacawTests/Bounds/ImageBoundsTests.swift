@@ -19,7 +19,7 @@ import XCTest
 class ImageBoundsTests: XCTestCase {
     
     func testSrcAsPath() {
-        let bundle = Bundle(for: type(of: TestUtils()))
+        let bundle = TestUtils.resources
         guard let path = bundle.path(forResource: "logo", ofType: "png") else {
             XCTFail()
             return
@@ -39,7 +39,7 @@ class ImageBoundsTests: XCTestCase {
     }
     
     func testSrcAsBase64() {
-        let bundle = Bundle(for: type(of: TestUtils()))
+        let bundle = TestUtils.resources
         guard let path = bundle.path(forResource: "logo_base64", ofType: "txt") else {
             XCTFail()
             return
@@ -65,7 +65,7 @@ class ImageBoundsTests: XCTestCase {
     }
     
     func testInMemoryImage() {
-        let bundle = Bundle(for: type(of: TestUtils()))
+        let bundle = TestUtils.resources
         
         #if os(iOS)
         guard let mImage = MImage(named: "logo.png", in: bundle, compatibleWith: .none) else {

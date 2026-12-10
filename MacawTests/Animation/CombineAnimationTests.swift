@@ -61,6 +61,9 @@ class CombineAnimationTests: XCTestCase {
         
         let pauseEffectExpectation = expectation(description: "pause effect expectation")
         DispatchQueue.main.asyncAfter(deadline: .now() + 1.0) {
+            // Hidden test windows may receive no display ticks. Deliver the frame on which
+            // the contents animation applies the pending pause.
+            animationProducer.updateContentAnimations(AnimationContext())
             pauseEffectExpectation.fulfill()
         }
         
@@ -86,6 +89,7 @@ class CombineAnimationTests: XCTestCase {
         // STOP
         let stopExpectation = expectation(description: "stop expectation")
         DispatchQueue.main.asyncAfter(deadline: .now() + 1.0) {
+            animationProducer.updateContentAnimations(AnimationContext())
             stopExpectation.fulfill()
         }
         

@@ -335,7 +335,7 @@ internal class DrawingView: MView {
         ctx.concatenate(self.place.toCG())
 
         renderer.calculateZPositionRecursively()
-        renderer.render(in: ctx, force: false, opacity: node.opacity)
+        renderer.render(in: ctx, force: false, opacity: 1)
     }
 
     final func findNodeAt(location: CGPoint) -> Node? {

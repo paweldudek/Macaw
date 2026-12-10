@@ -38,6 +38,9 @@ open class Node: Drawable {
         set(val) { clipVar.value = val }
     }
 
+    // SVG defines luminance in the color space of the mask element.
+    var usesLinearRGBForMask = false
+
     public let maskVar: Variable<Node?>
     open var mask: Node? {
         get { return maskVar.value }
