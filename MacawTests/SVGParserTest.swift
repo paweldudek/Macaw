@@ -30,7 +30,7 @@ class SVGParserTest: XCTestCase {
     """
 
     func testParseFromOtherBundle() throws {
-        let bundle = Bundle(for: type(of: TestUtils()))
+        let bundle = TestUtils.resources
         guard let bundleMacawTestsURL = bundle.resourceURL?.appendingPathComponent("MacawTests.bundle"),
               let macawTestsBundle = Bundle(url: bundleMacawTestsURL) else {
             throw XCTSkip("MacawTests.bundle is not available in this test environment")

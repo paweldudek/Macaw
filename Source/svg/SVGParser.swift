@@ -202,7 +202,10 @@ open class SVGParser {
                 case "pattern":
                     defPatterns[id] = try parsePattern(node)
                 case "mask":
-                    defMasks[id] = try parseMask(node)
+                    let maskStyle = getStyleAttributes(style, element: element, ancestorClasses: ancestors)
+                    let mask = try parseMask(node, styles: maskStyle)
+                    mask?.node.usesLinearRGBForMask = maskStyle["color-interpolation"] == "linearRGB"
+                    defMasks[id] = mask
                 case "filter":
                     defEffects[id] = try parseEffect(node)
                 case "clip", "clipPath":
@@ -729,11 +732,14 @@ open class SVGParser {
         var styleAttributes: [String: String] = groupAttributes
 
         // Presentation attributes precede stylesheet and inline declarations in the cascade.
-        if let rule = element.allAttributes["clip-rule"]?.text, rule != "inherit" {
-            styleAttributes["clip-rule"] = rule
+        let cascadingAttributes = ["clip-rule", "color-interpolation"]
+        for key in cascadingAttributes {
+            if let value = element.allAttributes[key]?.text, value != "inherit" {
+                styleAttributes[key] = value
+            }
         }
         for (att, val) in styles.getStyles(element: element, ancestorClasses: ancestorClasses) {
-            if styleAttributes.index(forKey: att) == nil || att == "clip-rule" {
+            if styleAttributes.index(forKey: att) == nil || cascadingAttributes.contains(att) {
                 styleAttributes.updateValue(val, forKey: att)
             }
         }
@@ -748,7 +754,9 @@ open class SVGParser {
             }
         }
 
-        if styleAttributes["clip-rule"] == "inherit" { styleAttributes["clip-rule"] = groupAttributes["clip-rule"] }
+        for key in cascadingAttributes where styleAttributes[key] == "inherit" {
+            styleAttributes[key] = groupAttributes[key]
+        }
         let hasCurrentColor = styleAttributes[SVGKeys.fill] == SVGKeys.currentColor
 
         self.availableStyleAttributes.forEach { availableAttribute in
@@ -1438,9 +1446,8 @@ open class SVGParser {
         parts.append(SVGClip.Part(form, place: position, rule: rule))
     }
 
-    fileprivate func parseMask(_ mask: XMLIndexer) throws -> UserSpaceNode? {
+    fileprivate func parseMask(_ mask: XMLIndexer, styles: [String: String]) throws -> UserSpaceNode? {
         var userSpace = true
-        let styles = getStyleAttributes([:], element: mask.element!)
         if let units = mask.element?.allAttributes["maskContentUnits"]?.text, units == "objectBoundingBox" {
             userSpace = false
         }
