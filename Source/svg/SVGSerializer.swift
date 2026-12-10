@@ -324,7 +324,8 @@ open class SVGSerializer {
 
     fileprivate func addMaskToDefs(_ mask: Node) {
         maskCount += 1
-        defs += "<\(SVGMaskName) id=\"\(SVGMaskName)\(maskCount)\">" + serialize(node: mask) + SVGGenericCloseTag + "</\(SVGMaskName)>"
+        let interpolation = mask.usesLinearRGBForMask ? " color-interpolation=\"linearRGB\"" : ""
+        defs += "<\(SVGMaskName) id=\"\(SVGMaskName)\(maskCount)\"\(interpolation)>" + serialize(node: mask) + "</\(SVGMaskName)>"
     }
 
     fileprivate func idToSVG(_ tag: [String]) -> String {

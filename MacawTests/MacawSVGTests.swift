@@ -20,13 +20,20 @@ class MacawSVGTests: XCTestCase {
     }
 
     #if os(macOS)
-    func testTransparentFixtureMatchesSamePixelsWithDifferentEncoding() throws {
-        let name = "struct-frag-01-t-manual"
-        let url = try XCTUnwrap(TestUtils.resources.url(forResource: name, withExtension: "png"))
-        let reference = try XCTUnwrap(NSImage(contentsOf: url))
-        let node = try SVGParser.parse(resource: name, fromBundle: TestUtils.resources)
-        let rendered = node.toNativeImage(size: Size(w: 100, h: 100))
-        XCTAssertEqual(try SnapshotBitmap(reference), try SnapshotBitmap(rendered))
+    func testSnapshotMatchesIdenticalPixelsInGrayscaleAndRGB() throws {
+        func image(space: CGColorSpace, channels: Int, bytes: [UInt8]) throws -> NSImage {
+            let provider = try XCTUnwrap(CGDataProvider(data: Data(bytes) as CFData))
+            let image = try XCTUnwrap(CGImage(width: 3, height: 1, bitsPerComponent: 8, bitsPerPixel: channels * 8,
+                                             bytesPerRow: 3 * channels, space: space,
+                                             bitmapInfo: CGBitmapInfo(rawValue: CGImageAlphaInfo.premultipliedLast.rawValue),
+                                             provider: provider, decode: nil, shouldInterpolate: false, intent: .defaultIntent))
+            return NSImage(cgImage: image, size: .zero)
+        }
+        // Opaque white, half-opaque black, then transparent black in both buffers.
+        let gray = try image(space: CGColorSpaceCreateDeviceGray(), channels: 2, bytes: [255, 255, 0, 128, 0, 0])
+        let rgb = try image(space: CGColorSpace(name: CGColorSpace.sRGB)!, channels: 4,
+                            bytes: [255, 255, 255, 255, 0, 0, 0, 128, 0, 0, 0, 0])
+        XCTAssertEqual(try SnapshotBitmap(gray), try SnapshotBitmap(rgb))
     }
 
     func testMaskCoverageUsesBothColorAndOpacity() throws {
@@ -60,9 +67,58 @@ class MacawSVGTests: XCTestCase {
               <rect width="8" height="8" fill="red" mask="url(#m)"/>
             </svg>
             """
+            let source = try SVGParser.parse(text: svg)
+            let saved = SVGSerializer.serialize(node: source, width: 8, height: 8)
+            for node in [source, try SVGParser.parse(text: saved)] {
+                let image = node.toNativeImage(size: Size(w: 8, h: 8))
+                let alpha = try SnapshotBitmap(image).rgba[(4 * 8 + 4) * 4 + 3]
+                XCTAssertEqual(Double(alpha), Double(expected), accuracy: 1, space)
+            }
+        }
+    }
+
+    func testMaskOpacityIsIndependentOfChildCountAndMultipliesTargetOpacity() throws {
+        for (extra, targetOpacity, parentOpacity, expected) in [
+            ("", 1.0, 1.0, 128), ("<rect x='6' width='1' height='1'/>", 1.0, 1.0, 128),
+            ("", 0.5, 1.0, 64), ("", 1.0, 0.5, 64)
+        ] {
+            let svg = """
+            <svg width="8" height="8" xmlns="http://www.w3.org/2000/svg">
+              <defs><mask id="m"><rect width="8" height="8" fill="white" opacity="0.5"/>\(extra)</mask></defs>
+              <rect id="target" width="8" height="8" fill="red" mask="url(#m)"/>
+            </svg>
+            """
+            let node = try SVGParser.parse(text: svg)
+            let target = try XCTUnwrap(node.nodeBy(tag: "target"))
+            target.opacity = targetOpacity
+            let parent = Group(contents: [target], opacity: parentOpacity)
+            let image = parent.toNativeImage(size: Size(w: 8, h: 8))
+            let alpha = try SnapshotBitmap(image).rgba[(4 * 8 + 4) * 4 + 3]
+            XCTAssertEqual(Double(alpha), Double(expected), accuracy: 1,
+                           "target \(targetOpacity), parent \(parentOpacity), extra child \(extra)")
+        }
+    }
+
+    func testMaskedRootOpacityIsAppliedOnce() throws {
+        let target = Shape(form: Rect(x: 0, y: 0, w: 8, h: 8), fill: Color.red)
+        target.mask = Shape(form: Rect(x: 0, y: 0, w: 8, h: 8), fill: Color.white)
+        target.opacity = 0.5
+        let image = target.toNativeImage(size: Size(w: 8, h: 8))
+        let alpha = try SnapshotBitmap(image).rgba[(4 * 8 + 4) * 4 + 3]
+        XCTAssertEqual(Double(alpha), 128, accuracy: 1)
+    }
+
+    func testHiddenDefinitionsStillSupplyVisibleMasks() throws {
+        for (definition, child, expected) in [("none", "", 255), ("inline", "display='none'", 0)] {
+            let svg = """
+            <svg width="8" height="8" xmlns="http://www.w3.org/2000/svg">
+              <defs display="\(definition)"><mask id="m"><rect width="8" height="8" fill="white" \(child)/></mask></defs>
+              <rect width="8" height="8" fill="red" mask="url(#m)"/>
+            </svg>
+            """
             let image = try SVGParser.parse(text: svg).toNativeImage(size: Size(w: 8, h: 8))
             let alpha = try SnapshotBitmap(image).rgba[(4 * 8 + 4) * 4 + 3]
-            XCTAssertEqual(Double(alpha), Double(expected), accuracy: 1, space)
+            XCTAssertEqual(Int(alpha), expected, svg)
         }
     }
 

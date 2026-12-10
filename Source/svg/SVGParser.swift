@@ -202,9 +202,9 @@ open class SVGParser {
                 case "pattern":
                     defPatterns[id] = try parsePattern(node)
                 case "mask":
-                    let maskStyle = getStyleAttributes(style, element: element, ancestorClasses: ancestors)
-                    let mask = try parseMask(node, styles: maskStyle)
-                    mask?.node.usesLinearRGBForMask = maskStyle["color-interpolation"] == "linearRGB"
+                    let mask = try parseMask(node)
+                    let style = getStyleAttributes(style, element: element, ancestorClasses: ancestors)
+                    mask?.node.usesLinearRGBForMask = style["color-interpolation"] == "linearRGB"
                     defMasks[id] = mask
                 case "filter":
                     defEffects[id] = try parseEffect(node)
@@ -1446,7 +1446,8 @@ open class SVGParser {
         parts.append(SVGClip.Part(form, place: position, rule: rule))
     }
 
-    fileprivate func parseMask(_ mask: XMLIndexer, styles: [String: String]) throws -> UserSpaceNode? {
+    fileprivate func parseMask(_ mask: XMLIndexer) throws -> UserSpaceNode? {
+        let styles = getStyleAttributes([:], element: mask.element!)
         var userSpace = true
         if let units = mask.element?.allAttributes["maskContentUnits"]?.text, units == "objectBoundingBox" {
             userSpace = false
@@ -1456,10 +1457,8 @@ open class SVGParser {
             return .none
         }
 
-        if mask.children.count == 1 {
-            let node = try parseNode(mask.children.first!,
-                                     groupStyle: styles,
-                                     ancestorClasses: [])!
+        if mask.children.count == 1, let child = mask.children.first {
+            guard let node = try parseNode(child, groupStyle: styles, ancestorClasses: []) else { return nil }
             return UserSpaceNode(node: node, userSpace: userSpace)
         }
 
