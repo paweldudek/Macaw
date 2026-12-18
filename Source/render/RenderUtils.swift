@@ -71,6 +71,15 @@ class RenderUtils {
             if let availableFont = availableFonts[font.lowercased()] {
                 return availableFont
             }
+            #if os(macOS)
+            // AppKit can resolve process-registered fonts that are absent from its family list.
+            // Check each candidate in order, since fonts can be registered after the first layout.
+            if !font.isEmpty, let match = NSFont(name: font, size: NSFont.systemFontSize),
+               match.familyName?.caseInsensitiveCompare(font) == .orderedSame ||
+               match.fontName.caseInsensitiveCompare(font) == .orderedSame {
+                return font
+            }
+            #endif
         }
         return nil
     }
